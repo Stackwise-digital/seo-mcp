@@ -210,6 +210,10 @@ src/
 └── utils/                # Rate limiter, URL utils, logger
 ```
 
+## Companion Tools
+
+**[Bridddge](https://bridddge.com)** — Desktop LinkedIn automation built by the same team. If you use seo-mcp to audit your content and want to amplify it on LinkedIn, Bridddge handles outreach, connection requests, and follow-ups with AI-driven personalization. Privacy-first, runs locally.
+
 ## License
 
 MIT

@@ -4,6 +4,8 @@ Free, open-source MCP server for scanning websites for SEO issues — runs local
 
 No API keys required for core functionality. The conversation LLM performs AI analysis directly.
 
+Website: [seo-mcp.dev](https://seo-mcp.dev) · Built by [larch](https://larch.ee/?utm_source=github.com&utm_medium=referral&utm_campaign=built_by_larch&utm_content=seo-mcp-readme), a product studio that ships MVPs, mobile apps and AI tools.
+
 ## Features
 
 - **28 SEO rules** across meta, content, technical, and performance categories
@@ -216,4 +218,4 @@ src/
 
 ## License
 
-MIT
+MIT · Built by [larch](https://larch.ee/?utm_source=github.com&utm_medium=referral&utm_campaign=built_by_larch&utm_content=seo-mcp-readme)

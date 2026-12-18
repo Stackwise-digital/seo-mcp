@@ -212,6 +212,10 @@ src/
 └── utils/                # Rate limiter, URL utils, logger
 ```
 
+## How seo-mcp Compares
+
+seo-mcp is one of 14 SEO MCP servers we compared in [The Best MCP Servers for SEO](https://larch.ee/blog/best-seo-mcp-servers/?utm_source=github.com&utm_medium=referral&utm_campaign=built_by_larch&utm_content=seo-mcp-readme-guide), with Search Console, Analytics, Ahrefs, Semrush, Firecrawl and others: what each one does, what it costs and what it needs. Six of them are free, and seo-mcp is the one to start with if you want a site audit without an account or an API key.
+
 ## Companion Tools
 
 **[Bridddge](https://bridddge.com)** — Desktop LinkedIn automation built by the same team. If you use seo-mcp to audit your content and want to amplify it on LinkedIn, Bridddge handles outreach, connection requests, and follow-ups with AI-driven personalization. Privacy-first, runs locally.

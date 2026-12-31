@@ -39,7 +39,7 @@ function formatAnalysis(result: PageScanResult, html: string, focusAreas: string
 
   const internalLinks = result.links.filter(l => l.isInternal);
   const externalLinks = result.links.filter(l => !l.isInternal);
-  const missingAltImages = result.images.filter(i => !i.alt);
+  const missingAltImages = result.images.filter(i => i.alt === null);
 
   let output = `# SEO Analysis: ${result.url}\n\n`;
   output += `**Focus areas:** ${focusAreas.join(', ')}\n\n`;

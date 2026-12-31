@@ -85,7 +85,8 @@ export const contentRules: RuleDefinition[] = [
     category: 'content',
     severity: 'high',
     check: (ctx) => {
-      const missingAlt = ctx.images.filter(img => img.alt === null || img.alt === '');
+      // An empty alt="" is the correct way to mark a decorative image
+      const missingAlt = ctx.images.filter(img => img.alt === null);
       if (missingAlt.length > 0) {
         return [{
           ruleId: 'content-img-alt',
@@ -93,7 +94,7 @@ export const contentRules: RuleDefinition[] = [
           severity: 'high',
           message: `${missingAlt.length} image${missingAlt.length > 1 ? 's' : ''} missing alt text`,
           details: `Images without alt text: ${missingAlt.slice(0, 5).map(i => i.src.split('/').pop()).join(', ')}${missingAlt.length > 5 ? ` and ${missingAlt.length - 5} more` : ''}`,
-          expected: 'All images should have descriptive alt attributes',
+          expected: 'An alt attribute on every image (empty for decorative ones)',
           actual: `${missingAlt.length} of ${ctx.images.length} images missing alt text`,
         }];
       }

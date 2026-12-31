@@ -69,7 +69,7 @@ function formatPageResult(result: PageScanResult): string {
   const internalLinks = result.links.filter(l => l.isInternal).length;
   const externalLinks = result.links.filter(l => !l.isInternal).length;
   output += `## Links: ${internalLinks} internal, ${externalLinks} external\n`;
-  output += `## Images: ${result.images.length} total (${result.images.filter(i => !i.alt).length} missing alt)\n`;
+  output += `## Images: ${result.images.length} total (${result.images.filter(i => i.alt === null).length} missing alt)\n`;
 
   if (result.structuredData.length > 0) {
     output += `## Structured Data: ${result.structuredData.map(s => s.type).join(', ')}\n`;

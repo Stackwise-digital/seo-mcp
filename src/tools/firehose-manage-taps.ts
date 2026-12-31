@@ -73,7 +73,7 @@ function formatTapCreated(tap: FirehoseTap): string {
   let output = `# Tap Created\n\n`;
   output += `**Name:** ${tap.name}\n`;
   output += `**ID:** ${tap.id}\n`;
-  output += `**Token:** ${tap.token ?? tap.token_prefix + '...'}\n\n`;
+  output += `**Token:** ${tap.token_prefix}... (hidden, because this chat may be saved)\n\n`;
   output += `Next: Use firehose_manage_rules with tap_id="${tap.id}" to add monitoring rules, `;
   output += `or use firehose_monitor for quick setup.`;
   return output;

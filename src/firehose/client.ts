@@ -208,9 +208,9 @@ export class FirehoseClient {
         }
       }
     } catch (err) {
-      // AbortError from timeout is expected
+      // AbortSignal.timeout() raises a TimeoutError, which is expected here
       const error = err as Error;
-      if (error.name !== 'AbortError') {
+      if (error.name !== 'AbortError' && error.name !== 'TimeoutError') {
         throw err;
       }
     }

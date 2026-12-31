@@ -105,21 +105,20 @@ export const technicalRules: RuleDefinition[] = [
   {
     id: 'tech-redirect-chain',
     name: 'Redirect chains',
-    description: 'Check for redirect chains in links',
+    description: 'Pages should be reached in one redirect at most',
     category: 'technical',
     severity: 'medium',
     check: (ctx) => {
-      // Check if the page itself was redirected (via response URL differing from requested)
-      const contentLocation = ctx.headers['content-location'];
-      if (contentLocation && contentLocation !== ctx.url) {
+      const redirects = ctx.redirectChain.length - 1;
+      if (redirects > 1) {
         return [{
           ruleId: 'tech-redirect-chain',
           category: 'technical',
           severity: 'medium',
-          message: 'Page may involve redirects',
-          details: 'The content-location header suggests this URL redirects. Internal links should point to final destinations.',
-          expected: 'Direct URL without redirects',
-          actual: `Content-Location: ${contentLocation}`,
+          message: `Reached through ${redirects} redirects in a row`,
+          details: 'Each extra redirect slows the page down and wastes crawl budget. Links should point to the final address.',
+          expected: 'One redirect at most',
+          actual: ctx.redirectChain.join(' -> '),
         }];
       }
       return [];

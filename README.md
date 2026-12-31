@@ -209,7 +209,7 @@ src/
 ├── workers/              # worker_threads pool for parallel scanning
 ├── firehose/             # Firehose real-time monitoring client
 ├── store/                # In-memory result storage
-└── utils/                # Rate limiter, URL utils, logger
+└── utils/                # Rate limiter, URL utils, robots.txt rules, logger
 ```
 
 ## How seo-mcp Compares

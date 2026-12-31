@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import type {
   PageScanResult,
+  FailedPage,
   SiteScanResult,
   SiteOverview,
   Severity,
@@ -19,13 +20,12 @@ import type { Config } from '../config/config.js';
 import { WorkerPool } from '../workers/pool.js';
 import { ResultStore } from '../store/result-store.js';
 import { Crawler } from './crawler.js';
-import { Fetcher } from './fetcher.js';
-import { Parser } from './parser.js';
-import { RuleEngine } from '../rules/index.js';
+import { PageScanner } from './page-scanner.js';
 import { FirehoseClient } from '../firehose/index.js';
 import { TapStore } from '../firehose/index.js';
 import { RateLimiter } from '../utils/rate-limiter.js';
-import { getDomain, getOrigin } from '../utils/url.js';
+import { getDomain, getOrigin, normalizeUrl } from '../utils/url.js';
+import { parseRobotsTxt, rulesForAgent, type RobotsRules } from '../utils/robots.js';
 import { logger } from '../utils/logger.js';
 
 export interface ScanUrlOptions {
@@ -45,9 +45,7 @@ export class ScannerEngine {
   private firehoseClient: FirehoseClient;
   private tapStore: TapStore;
   private rateLimiter: RateLimiter;
-  private fetcher: Fetcher;
-  private parser: Parser;
-  private ruleEngine: RuleEngine;
+  private pageScanner: PageScanner;
   private config: Config;
   private useWorkers: boolean;
 
@@ -61,9 +59,7 @@ export class ScannerEngine {
     this.firehoseClient = new FirehoseClient(cfg.firehoseManagementKey);
     this.tapStore = new TapStore();
     this.rateLimiter = new RateLimiter(cfg.requestsPerSecond);
-    this.fetcher = new Fetcher();
-    this.parser = new Parser();
-    this.ruleEngine = new RuleEngine();
+    this.pageScanner = new PageScanner(cfg);
     this.useWorkers = false; // Start with main-thread scanning; enable workers after initialize()
   }
 
@@ -79,50 +75,10 @@ export class ScannerEngine {
   }
 
   async scanUrl(url: string, options?: ScanUrlOptions): Promise<PageScanResult> {
-    let result: PageScanResult;
-
     if (this.useWorkers) {
-      result = await this.workerPool.scanUrl(url);
-    } else {
-      result = await this.scanUrlMainThread(url);
+      return this.workerPool.scanUrl(url);
     }
-
-    this.resultStore.storePage(result);
-    return result;
-  }
-
-  private async scanUrlMainThread(url: string): Promise<PageScanResult> {
-    const fetchResult = await this.fetcher.fetch(url);
-    const parsed = this.parser.parse(fetchResult.html, url);
-    const context = {
-      url,
-      statusCode: fetchResult.statusCode,
-      headers: fetchResult.headers,
-      html: fetchResult.html,
-      $: parsed.$,
-      responseTimeMs: fetchResult.responseTimeMs,
-      pageSize: fetchResult.pageSize,
-      links: parsed.links,
-      images: parsed.images,
-    };
-    const issues = this.ruleEngine.run(context);
-
-    return {
-      url: fetchResult.url,
-      statusCode: fetchResult.statusCode,
-      responseTimeMs: fetchResult.responseTimeMs,
-      title: parsed.title,
-      metaDescription: parsed.metaDescription,
-      h1: parsed.h1,
-      wordCount: parsed.wordCount,
-      issues,
-      links: parsed.links,
-      images: parsed.images,
-      structuredData: parsed.structuredData,
-      headers: fetchResult.headers,
-      pageSize: fetchResult.pageSize,
-      scannedAt: new Date().toISOString(),
-    };
+    return (await this.pageScanner.scan(url)).pageResult;
   }
 
   async scanSite(startUrl: string, options?: ScanSiteOptions): Promise<SiteScanResult> {
@@ -131,35 +87,49 @@ export class ScannerEngine {
     const origin = getOrigin(startUrl);
 
     // Fetch robots.txt
-    let robotsTxt: RobotsTxtResult | null = null;
-    let disallowedPaths: string[] = [];
-    if (options?.respectRobotsTxt !== false) {
-      robotsTxt = await this.fetchRobotsTxt(origin);
-      if (robotsTxt?.exists) {
-        const wildcardRules = robotsTxt.rules.find(r => r.userAgent === '*');
-        disallowedPaths = wildcardRules?.disallow ?? [];
-      }
-    }
+    const respectRobotsTxt = options?.respectRobotsTxt !== false;
+    let robotsTxt = respectRobotsTxt ? await this.fetchRobotsTxt(origin) : null;
 
     // Fetch sitemap
-    const sitemap = await this.fetchSitemap(origin, robotsTxt);
+    let sitemap = await this.fetchSitemap(origin, robotsTxt);
 
     // Crawl
     const crawler = new Crawler(startUrl, {
       maxPages: options?.maxPages ?? this.config.defaultMaxPages,
       maxDepth: options?.maxDepth ?? this.config.defaultMaxDepth,
-      respectRobotsTxt: options?.respectRobotsTxt ?? true,
+      respectRobotsTxt,
       rateLimiter: this.rateLimiter,
-      disallowedPaths,
+      robotsRules: this.robotsRulesFrom(robotsTxt),
     });
 
-    const pages: PageScanResult[] = [];
+    const pagesByUrl = new Map<string, PageScanResult>();
+    const failedPages: FailedPage[] = [];
+    let redirectedTo: string | undefined;
 
     for await (const { url, depth } of crawler.urls()) {
       try {
         logger.debug(`Scanning [depth=${depth}]: ${url}`);
         const pageResult = await this.scanUrl(url);
-        pages.push(pageResult);
+        crawler.markVisited(pageResult.url);
+
+        if (depth === 0 && pageResult.url !== url) {
+          redirectedTo = pageResult.url;
+          const newOrigin = getOrigin(pageResult.url);
+          if (newOrigin !== origin) {
+            if (respectRobotsTxt) robotsTxt = await this.fetchRobotsTxt(newOrigin) ?? robotsTxt;
+            sitemap = await this.fetchSitemap(newOrigin, robotsTxt) ?? sitemap;
+            crawler.moveTo(pageResult.url, this.robotsRulesFrom(robotsTxt));
+          }
+        }
+
+        // Two links can redirect to the same page: report it once, with every redirect chain
+        const pageKey = normalizeUrl(pageResult.url) ?? pageResult.url;
+        const alreadyScanned = pagesByUrl.get(pageKey);
+        if (alreadyScanned) {
+          alreadyScanned.issues.push(...pageResult.issues.filter(i => i.ruleId === 'tech-redirect-chain'));
+          continue;
+        }
+        pagesByUrl.set(pageKey, pageResult);
 
         // Feed discovered internal links back to crawler
         for (const link of pageResult.links) {
@@ -168,9 +138,12 @@ export class ScannerEngine {
           }
         }
       } catch (err) {
-        logger.error(`Failed to scan ${url}:`, err);
+        const error = err instanceof Error ? err.message : String(err);
+        logger.error(`Failed to scan ${url}: ${error}`);
+        failedPages.push({ url, error });
       }
     }
+    const pages = Array.from(pagesByUrl.values());
 
     // Detect duplicate content
     const duplicateContent = this.detectDuplicates(pages);
@@ -181,11 +154,13 @@ export class ScannerEngine {
     const siteResult: SiteScanResult = {
       domain,
       startUrl,
+      redirectedTo,
       pagesScanned: pages.length,
       totalIssues: pages.reduce((sum, p) => sum + p.issues.length, 0),
       issuesBySeverity,
       issuesByCategory,
       pages,
+      failedPages,
       duplicateContent,
       robotsTxt,
       sitemap,
@@ -204,14 +179,12 @@ export class ScannerEngine {
   }
 
   async analyzePage(url: string): Promise<{ pageResult: PageScanResult; html: string }> {
-    let pageResult = this.resultStore.getPage(url);
-    if (!pageResult) {
-      pageResult = await this.scanUrl(url);
-    }
+    // Always read the page again, so that the issues match the HTML returned with them
+    return this.pageScanner.scan(url);
+  }
 
-    const fetchResult = await this.fetcher.fetch(url);
-
-    return { pageResult, html: fetchResult.html };
+  private robotsRulesFrom(robotsTxt: RobotsTxtResult | null): RobotsRules {
+    return rulesForAgent(robotsTxt?.rules ?? [], this.config.userAgent);
   }
 
   private async fetchRobotsTxt(origin: string): Promise<RobotsTxtResult | null> {
@@ -226,33 +199,7 @@ export class ScannerEngine {
         return { exists: false, url, rules: [], sitemapUrls: [] };
       }
 
-      const text = await response.text();
-      const rules: RobotsTxtResult['rules'] = [];
-      const sitemapUrls: string[] = [];
-      let currentAgent: { userAgent: string; disallow: string[]; allow: string[] } | null = null;
-
-      for (const line of text.split('\n')) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('#') || !trimmed) continue;
-
-        const [key, ...valueParts] = trimmed.split(':');
-        const value = valueParts.join(':').trim();
-        const keyLower = key.toLowerCase().trim();
-
-        if (keyLower === 'user-agent') {
-          if (currentAgent) rules.push(currentAgent);
-          currentAgent = { userAgent: value, disallow: [], allow: [] };
-        } else if (keyLower === 'disallow' && currentAgent) {
-          if (value) currentAgent.disallow.push(value);
-        } else if (keyLower === 'allow' && currentAgent) {
-          if (value) currentAgent.allow.push(value);
-        } else if (keyLower === 'sitemap') {
-          sitemapUrls.push(value);
-        }
-      }
-      if (currentAgent) rules.push(currentAgent);
-
-      return { exists: true, url, rules, sitemapUrls };
+      return { exists: true, url, ...parseRobotsTxt(await response.text()) };
     } catch {
       return null;
     }
@@ -334,7 +281,7 @@ export class ScannerEngine {
 
     const avgScore = pageScores.length > 0
       ? Math.round(pageScores.reduce((s, p) => s + p.score, 0) / pageScores.length)
-      : 100;
+      : null;
 
     // Top issues across all pages
     const issueMap = new Map<string, { ruleId: string; message: string; severity: Severity; count: number }>();
@@ -367,6 +314,7 @@ export class ScannerEngine {
       totalPages: site.pagesScanned,
       totalIssues: site.totalIssues,
       score: avgScore,
+      failedPages: site.failedPages,
       issuesBySeverity: site.issuesBySeverity,
       issuesByCategory: site.issuesByCategory,
       topIssues,

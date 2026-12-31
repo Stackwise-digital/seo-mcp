@@ -11,6 +11,8 @@ export interface RuleContext {
   pageSize: number;
   links: LinkInfo[];
   images: ImageInfo[];
+  /** Every address visited, from the requested one to the final one. */
+  redirectChain: string[];
 }
 
 export interface RuleDefinition {

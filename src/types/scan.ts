@@ -50,6 +50,11 @@ export interface PageScanResult {
   scannedAt: string;
 }
 
+export interface FailedPage {
+  url: string;
+  error: string;
+}
+
 export interface DuplicateContentGroup {
   hash: string;
   urls: string[];
@@ -72,11 +77,15 @@ export interface SitemapResult {
 export interface SiteScanResult {
   domain: string;
   startUrl: string;
+  /** Where the start URL led, if it redirected. */
+  redirectedTo?: string;
   pagesScanned: number;
   totalIssues: number;
   issuesBySeverity: Record<Severity, number>;
   issuesByCategory: Record<RuleCategory, number>;
   pages: PageScanResult[];
+  /** Pages that could not be read, so nothing is known about them. */
+  failedPages: FailedPage[];
   duplicateContent: DuplicateContentGroup[];
   robotsTxt: RobotsTxtResult | null;
   sitemap: SitemapResult | null;
@@ -88,7 +97,9 @@ export interface SiteOverview {
   domain: string;
   totalPages: number;
   totalIssues: number;
-  score: number;
+  /** null when no page could be read. */
+  score: number | null;
+  failedPages: FailedPage[];
   issuesBySeverity: Record<Severity, number>;
   issuesByCategory: Record<RuleCategory, number>;
   topIssues: Array<{

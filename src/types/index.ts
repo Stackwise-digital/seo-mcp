@@ -6,6 +6,7 @@ export type {
   ImageInfo,
   StructuredDataInfo,
   PageScanResult,
+  FailedPage,
   DuplicateContentGroup,
   RobotsTxtResult,
   SitemapResult,

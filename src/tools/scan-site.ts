@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ScannerEngine } from '../scanner/index.js';
 import type { SiteScanResult, Severity } from '../types/index.js';
+import { formatFailedPages } from './failed-pages.js';
 
 export function registerScanSiteTool(server: McpServer, scanner: ScannerEngine): void {
   server.tool(
@@ -34,7 +35,9 @@ export function registerScanSiteTool(server: McpServer, scanner: ScannerEngine):
 
 function formatSiteResult(result: SiteScanResult): string {
   let output = `# Site Scan: ${result.domain}\n\n`;
+  output += formatFailedPages(result.failedPages, result.pagesScanned);
   output += `**Start URL:** ${result.startUrl}\n`;
+  if (result.redirectedTo) output += `**Redirected to:** ${result.redirectedTo}\n`;
   output += `**Pages Scanned:** ${result.pagesScanned}\n`;
   output += `**Total Issues:** ${result.totalIssues}\n`;
   output += `**Scan Duration:** ${(result.scanDurationMs / 1000).toFixed(1)}s\n\n`;

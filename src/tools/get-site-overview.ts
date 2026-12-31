@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ScannerEngine } from '../scanner/index.js';
 import type { SiteOverview, Severity } from '../types/index.js';
+import { formatFailedPages } from './failed-pages.js';
 
 export function registerGetSiteOverviewTool(server: McpServer, scanner: ScannerEngine): void {
   server.tool(
@@ -29,7 +30,8 @@ export function registerGetSiteOverviewTool(server: McpServer, scanner: ScannerE
 
 function formatOverview(overview: SiteOverview): string {
   let output = `# Site Overview: ${overview.domain}\n\n`;
-  output += `**Overall Score:** ${overview.score}/100\n`;
+  output += formatFailedPages(overview.failedPages, overview.totalPages);
+  output += `**Overall Score:** ${overview.score === null ? 'none, no page was read' : `${overview.score}/100`}\n`;
   output += `**Pages Scanned:** ${overview.totalPages}\n`;
   output += `**Total Issues:** ${overview.totalIssues}\n\n`;
 
